@@ -47,7 +47,7 @@ function syncAnalyticsFetchArea() {
 
   const hasVideos = typeof currentVideos !== 'undefined' && Array.isArray(currentVideos) && currentVideos.length > 0;
   const connected = typeof isOAuthConnected === 'function' && isOAuthConnected();
-  area.style.display = hasVideos && connected ? 'block' : 'none';
+  area.style.display = (hasVideos || (typeof reportChannelId !== 'undefined' && reportChannelId)) && connected ? 'block' : 'none';
 }
 
 // ─── SETTINGS ───

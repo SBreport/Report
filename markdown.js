@@ -8,7 +8,8 @@ function generateMarkdown(d) {
   const total = lf.length + sf.length;
   const gv = d.prevTotalViews !== null ? calcGrowth(d.totalViews, d.prevTotalViews) : null;
   const gs = d.prevSubscribers !== null ? calcGrowth(d.subscribers, d.prevSubscribers) : null;
-  const gw = d.prevWatchHours !== null ? calcGrowth(d.watchHours, d.prevWatchHours) : null;
+  const gw = d.prevWatchHours != null && d.watchHours != null ? calcGrowth(d.watchHours, d.prevWatchHours) : null;
+  watchStatus = d.watchStatus || '분석 연동 필요';
   const lfS = calcTypeStats(lf);
   const sfS = calcTypeStats(sf);
 
@@ -16,6 +17,7 @@ function generateMarkdown(d) {
   m += `# ${d.clientName || '클라이언트'} — ${d.reportMonth} 월간 보고서\n\n`;
   m += `> **제작:** ${d.producerName || '제작업체'}　|　**보고 기간:** ${d.reportMonth}\n\n---\n\n`;
 
+  m += `시청시간 집계 기간: ${watchPeriodLabel(d)} · 목록 합계는 표시된 영상만, 채널 전체는 과거 업로드 영상 포함\n\n`;
   // 전체 진행 일정
   const allVids = [...lf, ...sf];
   if (allVids.length > 0) {
@@ -66,14 +68,14 @@ function generateMarkdown(d) {
         m += `\n`;
       }
     });
-    m += `\n> **롱폼 합계** — 총 조회수: ${formatNumber(lfS.views)} / 총 좋아요: ${formatNumber(lfS.likes)} / 총 댓글: ${formatNumber(lfS.comments)} / 평균 조회수: ${formatNumber(lfS.avgViews)} / 평균 길이: ${lfS.avgDuration} / 총 시청시간: ${formatNumber(lfS.watchHours)}시간\n\n`;
+    m += `\n> **롱폼 합계** — 총 조회수: ${formatNumber(lfS.views)} / 총 좋아요: ${formatNumber(lfS.likes)} / 총 댓글: ${formatNumber(lfS.comments)} / 평균 조회수: ${formatNumber(lfS.avgViews)} / 평균 길이: ${lfS.avgDuration} / 목록 영상 시청시간: ${formatWatchSummary(lfS.watchSummary)}\n\n`;
   }
 
   m += `### ⚡ 숏폼 (${sf.length}${d.contractShort ? '/' + d.contractShort : ''}개)\n\n`;
   if (sf.length) {
     m += `| # | 제목 | 날짜 | 조회수 |\n|---|------|------|--------|\n`;
     sf.forEach((v,i) => { m += `| ${i+1} | ${v.title} | ${v.date} | ${formatNumber(v.views)} |\n`; });
-    m += `\n> **숏폼 합계** — 총 조회수: ${formatNumber(sfS.views)} / 총 좋아요: ${formatNumber(sfS.likes)} / 총 댓글: ${formatNumber(sfS.comments)} / 평균 조회수: ${formatNumber(sfS.avgViews)} / 평균 길이: ${sfS.avgDuration} / 총 시청시간: ${formatNumber(sfS.watchHours)}시간\n\n`;
+    m += `\n> **숏폼 합계** — 총 조회수: ${formatNumber(sfS.views)} / 총 좋아요: ${formatNumber(sfS.likes)} / 총 댓글: ${formatNumber(sfS.comments)} / 평균 조회수: ${formatNumber(sfS.avgViews)} / 평균 길이: ${sfS.avgDuration} / 목록 영상 시청시간: ${formatWatchSummary(sfS.watchSummary)}\n\n`;
   }
   m += `---\n\n`;
 
@@ -82,7 +84,7 @@ function generateMarkdown(d) {
   m += `| 지표 | 이번 달 | 지난 달 | 변화 |\n|------|--------|--------|------|\n`;
   m += `| 총 조회수 | ${formatNumber(d.totalViews)} | ${d.prevTotalViews !== null ? formatNumber(d.prevTotalViews) : '-'} | ${gv ? gv.arrow + ' ' + gv.pct + '%' : '📌 첫 보고'} |\n`;
   m += `| 구독자 | ${formatNumber(d.subscribers)}명 | ${d.prevSubscribers !== null ? formatNumber(d.prevSubscribers) + '명' : '-'} | ${gs ? gs.arrow + ' ' + gs.pct + '%' : '📌 첫 보고'} |\n`;
-  m += `| 시청 시간 | ${formatNumber(d.watchHours)}시간 | ${d.prevWatchHours !== null ? formatNumber(d.prevWatchHours) + '시간' : '-'} | ${gw ? gw.arrow + ' ' + gw.pct + '%' : '📌 첫 보고'} |\n\n`;
+  m += `| 채널 전체 시청시간 | ${d.watchHours == null ? (d.watchStatus || '분석 연동 필요') : formatWatchHours(d.watchHours)} | ${d.prevWatchHours != null && d.watchHours != null ? formatNumber(d.prevWatchHours) + '시간' : '-'} | ${d.watchHours == null ? '집계 대기' : gw ? gw.arrow + ' ' + gw.pct + '%' : '📌 첫 보고'} |\n\n`;
 
   const lfBest1 = lf.length ? [...lf].sort((a,b) => b.views - a.views)[0] : null;
   if (lfBest1) {

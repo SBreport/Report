@@ -13,6 +13,7 @@ function initOAuth(clientId) {
     scope: 'https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/youtube.readonly',
     callback: (response) => {
       if (response.access_token) {
+        invalidateAnalytics();
         oauthAccessToken = response.access_token;
         localStorage.setItem('yt_report_oauth_token', response.access_token);
         setStatus('oauth-status', '✅ Google 계정이 연동되었습니다', 'success');
@@ -46,6 +47,7 @@ function revokeOAuthToken() {
     google.accounts.oauth2.revoke(oauthAccessToken);
   }
   oauthAccessToken = null;
+  invalidateAnalytics();
   localStorage.removeItem('yt_report_oauth_token');
   localStorage.removeItem('yt_report_oauth_client_id');
   setStatus('oauth-status', '연동이 해제되었습니다', '');
@@ -106,6 +108,22 @@ async function fetchVideoAnalytics(videoIds, startDate, endDate) {
     });
   }
   return result;
+}
+
+async function fetchChannelWatchTime(startDate, endDate) {
+  const headers = { Authorization: `Bearer ${oauthAccessToken}` };
+  const identity = await fetch('https://www.googleapis.com/youtube/v3/channels?part=id&mine=true', { headers });
+  if (!identity.ok) throw new Error('연동 채널 확인 실패. Google 계정을 다시 연동해주세요.');
+  const channels = await identity.json();
+  if (!reportChannelId || !channels.items?.some(c => c.id === reportChannelId)) {
+    throw new Error('보고서 채널과 Google 연동 채널이 다릅니다. 채널과 계정을 확인해주세요.');
+  }
+  const params = new URLSearchParams({ ids: 'channel==MINE', startDate, endDate, metrics: 'estimatedMinutesWatched' });
+  const response = await fetch(`https://youtubeanalytics.googleapis.com/v2/reports?${params}`, { headers });
+  if (!response.ok) throw new Error('채널 시청시간 조회 실패. Google 연동 상태를 확인해주세요.');
+  const data = await response.json();
+  const minutes = data.rows?.[0]?.[0];
+  return Number.isFinite(minutes) && minutes >= 0 ? { hours: minutes / 60 } : { hours: null };
 }
 
 // ─── 호출 B: 영상별 시청지속률 (1건씩) ───
@@ -274,10 +292,16 @@ async function fetchAllAnalytics() {
 
   const startDate = document.getElementById('input-date-start').value;
   const endDate = document.getElementById('input-date-end').value;
+  if (!startDate || !endDate || startDate > endDate) {
+    showToast('올바른 분석 기간을 입력해주세요');
+    return;
+  }
+  invalidateAnalytics();
+  const generation = analyticsGeneration;
   const videoIds = currentVideos.map(v => v.id).filter(id => !id.startsWith('manual-'));
 
-  if (!videoIds.length) {
-    showToast('분석할 영상이 없습니다');
+  if (!reportChannelId) {
+    showToast('채널 영상을 먼저 불러와주세요');
     return;
   }
 
@@ -289,9 +313,15 @@ async function fetchAllAnalytics() {
   setStatus('analytics-status', '⏳ 분석 데이터를 불러오는 중...', 'loading');
 
   try {
+    const channelResult = await fetchChannelWatchTime(startDate, endDate);
+    if (generation !== analyticsGeneration) return;
+    channelWatch = channelResult;
+    document.getElementById('stat-watch').value = channelWatch.hours == null ? '' : channelWatch.hours.toFixed(1);
+    watchStatus = '집계 데이터 없음';
     // 호출 A: 영상별 기본 분석
-    const analytics = await fetchVideoAnalytics(videoIds, startDate, endDate);
+    const analytics = videoIds.length ? await fetchVideoAnalytics(videoIds, startDate, endDate) : {};
 
+    if (generation !== analyticsGeneration) return;
     // 각 영상에 분석 데이터 병합
     currentVideos.forEach(v => {
       if (analytics[v.id]) {
@@ -309,6 +339,7 @@ async function fetchAllAnalytics() {
 
     for (const v of topVideos) {
       const retention = await fetchRetentionData(v.id, startDate, endDate);
+      if (generation !== analyticsGeneration) return;
       if (retention) {
         v.analytics.retention30s = getRetentionAt30s(retention, v.durationSeconds);
         v.analytics.retentionData = retention;
@@ -318,6 +349,7 @@ async function fetchAllAnalytics() {
     // 호출 C: 트래픽 소스
     const trafficData = await fetchTrafficSources(startDate, endDate);
 
+    if (generation !== analyticsGeneration) return;
     // 트래픽 소스를 전역에 저장 (보고서에서 사용)
     window.channelTrafficSources = trafficData;
 
@@ -328,6 +360,9 @@ async function fetchAllAnalytics() {
     showToast('상세 분석 데이터 로딩 완료!');
 
   } catch (e) {
+    if (generation !== analyticsGeneration) return;
+    watchStatus = '조회 실패';
+    renderAllVideos();
     setStatus('analytics-status', `❌ ${e.message}`, 'error');
   } finally {
     if (btn) {

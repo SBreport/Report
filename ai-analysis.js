@@ -77,14 +77,14 @@ function buildDataSummary() {
 
   const totalViews = document.getElementById('stat-views')?.value || '0';
   const subs = document.getElementById('stat-subs')?.value || '0';
-  const watchHours = document.getElementById('stat-watch')?.value || '0';
+  const watchHours = document.getElementById('stat-watch')?.value || '';
   const year = document.getElementById('input-year')?.value || '';
   const month = document.getElementById('input-month')?.value || '';
 
   let summary = `[${year}년 ${parseInt(month)}월 채널 데이터]\n`;
   summary += `- 채널 총 조회수: ${Number(totalViews).toLocaleString()}\n`;
   summary += `- 구독자 수: ${Number(subs).toLocaleString()}\n`;
-  summary += `- 총 시청시간: ${Number(watchHours).toLocaleString()}시간\n`;
+  summary += `- 총 시청시간: ${watchHours === '' ? '집계 데이터 없음' : Number(watchHours).toFixed(1) + '시간'}\n`;
   summary += `- 롱폼 영상: ${lf.length}개\n`;
   summary += `- 숏폼 영상: ${sf.length}개\n`;
 

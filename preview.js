@@ -16,8 +16,9 @@ function renderPreview(data) {
 
   const gv = data.prevTotalViews !== null ? calcGrowth(data.totalViews, data.prevTotalViews) : null;
   const gs = data.prevSubscribers !== null ? calcGrowth(data.subscribers, data.prevSubscribers) : null;
-  const gw = data.prevWatchHours !== null ? calcGrowth(data.watchHours, data.prevWatchHours) : null;
+  const gw = data.prevWatchHours != null && data.watchHours != null ? calcGrowth(data.watchHours, data.prevWatchHours) : null;
 
+  watchStatus = data.watchStatus || '분석 연동 필요';
   // 롱폼/숏폼 합계
   const lfStats = calcTypeStats(lf);
   const sfStats = calcTypeStats(sf);
@@ -32,6 +33,7 @@ function renderPreview(data) {
   h += `<h1>${escapeHTML(data.clientName) || '클라이언트'}</h1>`;
   h += `<p style="color:#9b9a97;">${data.reportMonth} · ${escapeHTML(data.producerName) || '제작업체'}</p><hr>`;
 
+  h += `<p>시청시간 집계 기간: ${escapeHTML(watchPeriodLabel(data))} · 목록 합계는 표시된 영상만, 채널 전체는 과거 업로드 영상 포함</p>`;
   // 전체 진행 일정 (달력)
   const allVideos = [...lf, ...sf];
   if (allVideos.length > 0 && data.year && data.month) {
@@ -65,11 +67,11 @@ function renderPreview(data) {
   // 채널 성과
   h += `<h2>📊 채널 성과 요약</h2>`;
   h += `<div class="pv-stat-grid">`;
-  [{l:'총 조회수',v:data.totalViews,g:gv,u:''},{l:'구독자',v:data.subscribers,g:gs,u:'명'},{l:'시청 시간',v:data.watchHours,g:gw,u:'시간'}].forEach(s => {
-    const growthHtml = s.g
+  [{l:'총 조회수',v:data.totalViews,g:gv,u:''},{l:'구독자',v:data.subscribers,g:gs,u:'명'},{l:'채널 전체 시청시간',v:data.watchHours,g:gw,u:'',watch:true}].forEach(s => {
+    const growthHtml = s.watch && s.v == null ? '<div class="pv-stat-growth">집계 대기</div>' : s.g
       ? `<div class="pv-stat-growth ${s.g.isPositive ? 'up' : 'down'}">${s.g.arrow} ${s.g.pct}% 전월 대비</div>`
       : `<div class="pv-stat-growth" style="color:#9b9a97;">📌 첫 보고</div>`;
-    h += `<div class="pv-stat-card"><div class="pv-stat-label">${s.l}</div><div class="pv-stat-value">${formatNumber(s.v)}${s.u ? ' <span style="font-size:13px;color:#9b9a97;font-weight:400">'+s.u+'</span>' : ''}</div>${growthHtml}</div>`;
+    h += `<div class="pv-stat-card"><div class="pv-stat-label">${s.l}</div><div class="pv-stat-value">${s.watch ? (s.v == null ? escapeHTML(data.watchStatus || '분석 연동 필요') : formatWatchHours(s.v)) : formatNumber(s.v)}${s.u ? ' <span style="font-size:13px;color:#9b9a97;font-weight:400">'+s.u+'</span>' : ''}</div>${growthHtml}</div>`;
   });
   h += `</div>`;
 
@@ -183,7 +185,7 @@ function renderPreviewTypeSummary(stats) {
     <div><span style="color:#9b9a97;">총 댓글</span><br><strong>${formatNumber(stats.comments)}</strong></div>
     <div><span style="color:#9b9a97;">평균 조회수</span><br><strong>${formatNumber(stats.avgViews)}</strong></div>
     <div><span style="color:#9b9a97;">평균 길이</span><br><strong>${stats.avgDuration}</strong></div>
-    <div><span style="color:#9b9a97;">총 시청시간</span><br><strong>${formatNumber(stats.watchHours)}시간</strong></div>
+    <div><span style="color:#9b9a97;">목록 영상 시청시간</span><br><strong>${formatWatchSummary(stats.watchSummary)}</strong></div>
   </div>`;
 }
 

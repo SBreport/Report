@@ -299,7 +299,7 @@
             <div class="summary-item"><span class="summary-label">총 댓글</span><span id="lf-total-comments" class="summary-value">0</span></div>
             <div class="summary-item"><span class="summary-label">평균 조회수</span><span id="lf-avg-views" class="summary-value">0</span></div>
             <div class="summary-item"><span class="summary-label">평균 길이</span><span id="lf-avg-duration" class="summary-value">0:00</span></div>
-            <div class="summary-item"><span class="summary-label">총 시청시간</span><span id="lf-total-watch" class="summary-value">0시간</span></div>
+            <div class="summary-item"><span class="summary-label">목록 영상 시청시간 <small>(선택 기간)</small></span><span id="lf-total-watch" class="summary-value">분석 연동 필요</span></div>
           </div>
         </div>
 
@@ -320,7 +320,7 @@
             <div class="summary-item"><span class="summary-label">총 댓글</span><span id="sf-total-comments" class="summary-value">0</span></div>
             <div class="summary-item"><span class="summary-label">평균 조회수</span><span id="sf-avg-views" class="summary-value">0</span></div>
             <div class="summary-item"><span class="summary-label">평균 길이</span><span id="sf-avg-duration" class="summary-value">0:00</span></div>
-            <div class="summary-item"><span class="summary-label">총 시청시간</span><span id="sf-total-watch" class="summary-value">0시간</span></div>
+            <div class="summary-item"><span class="summary-label">목록 영상 시청시간 <small>(선택 기간)</small></span><span id="sf-total-watch" class="summary-value">분석 연동 필요</span></div>
           </div>
         </div>
       </div>
@@ -354,8 +354,8 @@
             <td id="growth-subs" class="growth-cell">-</td>
           </tr>
           <tr>
-            <td>시청 시간(시간)</td>
-            <td><input id="stat-watch" type="number" placeholder="0" oninput="updateGrowthDisplay()"></td>
+            <td>채널 전체 시청시간(시간)<br><small>선택 기간 · 과거 업로드 영상 포함</small></td>
+            <td><input id="stat-watch" type="number" step="0.1" readonly placeholder="분석 연동 필요" oninput="updateGrowthDisplay()"></td>
             <td><input id="stat-watch-prev" type="number" placeholder="비워두면 '첫 보고'" oninput="updateGrowthDisplay()"></td>
             <td id="growth-watch" class="growth-cell">-</td>
           </tr>

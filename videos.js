@@ -5,6 +5,54 @@
 // 현재 영상 데이터
 let currentVideos = [];
 let manualIdCounter = 0;
+let channelWatch = null;
+let watchStatus = '분석 연동 필요';
+let analyticsGeneration = 0;
+let reportChannelId = null;
+
+function invalidateAnalytics() {
+  analyticsGeneration++;
+  currentVideos.forEach(v => { delete v.analytics; });
+  channelWatch = null;
+  window.channelTrafficSources = [];
+  watchStatus = '분석 연동 필요';
+  document.getElementById('stat-watch').value = '';
+  document.getElementById('stat-watch').placeholder = watchStatus;
+  renderAllVideos();
+  renderTrafficSources([]);
+}
+
+function summarizeWatchTime(videos) {
+  const measured = videos.filter(v => Number.isFinite(v.analytics?.estimatedMinutesWatched)
+    && v.analytics.estimatedMinutesWatched >= 0);
+  return {
+    hours: measured.length ? measured.reduce((sum, v) => sum + v.analytics.estimatedMinutesWatched, 0) / 60 : null,
+    count: measured.length, total: videos.length,
+  };
+}
+
+function formatWatchHours(hours) {
+  return Number.isFinite(hours) ? hours.toFixed(1) + '시간' : '집계 데이터 없음';
+}
+
+function formatWatchSummary(summary) {
+  if (!summary.count) return watchStatus === '분석 연동 필요' || watchStatus === '조회 실패' ? watchStatus : '집계 데이터 없음';
+  return formatWatchHours(summary.hours) + (summary.count < summary.total
+    ? ` (부분 집계 · ${summary.count}/${summary.total}개 영상)` : '');
+}
+
+function watchPeriodLabel(data) {
+  return `${data.startDate || ''} ~ ${data.endDate || ''}`;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  ['input-date-start', 'input-date-end', 'input-year', 'input-month', 'input-channel-handle'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => {
+      if (id === 'input-channel-handle') reportChannelId = null;
+      invalidateAnalytics();
+    });
+  });
+});
 
 // ─── 초기화: 연도 셀렉트, 날짜 기본값 ───
 document.addEventListener('DOMContentLoaded', () => {
@@ -92,10 +140,12 @@ async function handleFetchVideos() {
     const videos = result.videos;
     const channelId = result.channelId;
 
+    currentVideos = videos;
+    reportChannelId = channelId;
+    invalidateAnalytics();
     if (videos.length === 0) {
       setStatus('fetch-status', '⚠️ 해당 기간에 업로드된 영상이 없습니다', 'error');
     } else {
-      currentVideos = videos;
       calendarDisplayYear = null;
       calendarDisplayMonth = null;
       renderAllVideos();
@@ -353,12 +403,9 @@ function removeVideo(videoId) {
 function autoFillChannelStats(videos) {
   if (!videos) videos = currentVideos;
   const totalViews = videos.reduce((s, v) => s + (Number(v.views) || 0), 0);
-  const totalDurSec = videos.reduce((s, v) => s + (v.durationSeconds || 0), 0);
-  const avgDurSec = videos.length ? totalDurSec / videos.length : 0;
-  const estimatedWatchHours = Math.round((totalViews * avgDurSec) / 3600);
 
   document.getElementById('stat-views').value = totalViews;
-  document.getElementById('stat-watch').value = estimatedWatchHours;
+  document.getElementById('stat-watch').placeholder = watchStatus;
   updateGrowthDisplay();
 }
 
@@ -374,7 +421,7 @@ function updateSummaries() {
   document.getElementById('longform-count').textContent = longForms.length;
   document.getElementById('shortform-count').textContent = shortForms.length;
 
-  // 채널 성과 지표 자동 합산 (조회수, 시청시간)
+  // 공개 조회수 합계만 갱신. 시청시간은 Analytics 조회 결과를 유지.
   autoFillChannelStats();
 }
 
@@ -385,17 +432,12 @@ function updateTypeSummary(prefix, videos) {
   const avgViews = videos.length ? Math.round(totalViews / videos.length) : 0;
   const avgDur = videos.length ? averageDuration(videos) : '0:00';
 
-  // 총 시청시간 추정 (조회수 × 평균길이)
-  const totalDurSec = videos.reduce((s, v) => s + (v.durationSeconds || 0), 0);
-  const avgDurSec = videos.length ? totalDurSec / videos.length : 0;
-  const estimatedWatchHours = Math.round((totalViews * avgDurSec) / 3600);
-
   document.getElementById(`${prefix}-total-views`).textContent = formatNumber(totalViews);
   document.getElementById(`${prefix}-total-likes`).textContent = formatNumber(totalLikes);
   document.getElementById(`${prefix}-total-comments`).textContent = formatNumber(totalComments);
   document.getElementById(`${prefix}-avg-views`).textContent = formatNumber(avgViews);
   document.getElementById(`${prefix}-avg-duration`).textContent = avgDur;
-  document.getElementById(`${prefix}-total-watch`).textContent = formatNumber(estimatedWatchHours) + '시간';
+  document.getElementById(`${prefix}-total-watch`).textContent = formatWatchSummary(summarizeWatchTime(videos));
 }
 
 // ─── 증감률 표시 ───
@@ -409,6 +451,12 @@ function updateGrowthCell(currId, prevId, cellId) {
   const curr = Number(document.getElementById(currId).value) || 0;
   const prevVal = document.getElementById(prevId).value.trim();
   const cell = document.getElementById(cellId);
+
+  if (currId === 'stat-watch' && document.getElementById(currId).value === '') {
+    cell.textContent = '집계 대기';
+    cell.className = 'growth-cell';
+    return;
+  }
 
   // 지난 달 비어있으면 = 첫 보고
   if (!prevVal) {
@@ -459,6 +507,7 @@ renderAllVideos = function() {
 
 // ─── 이전 달 데이터 자동 불러오기 ───
 function loadPrevMonthData() {
+  document.getElementById('stat-watch-prev').value = '';
   const year = document.getElementById('input-year')?.value;
   const month = document.getElementById('input-month')?.value;
   if (!year || !month) return;
@@ -469,7 +518,7 @@ function loadPrevMonthData() {
   if (prevData) {
     document.getElementById('stat-views-prev').value = prevData.totalViews || '';
     document.getElementById('stat-subs-prev').value = prevData.subscribers || '';
-    document.getElementById('stat-watch-prev').value = prevData.watchHours || '';
+    document.getElementById('stat-watch-prev').value = prevData.watchSource === 'analytics' ? (prevData.watchHours ?? '') : '';
     document.getElementById('prev-month-notice').style.display = 'block';
     document.getElementById('prev-month-notice').textContent = `💡 ${prevYM} 데이터가 자동으로 불러와졌습니다.`;
     updateGrowthDisplay();
@@ -519,7 +568,11 @@ function collectReportData() {
     prevTotalViews: prevViewsVal ? Number(prevViewsVal) : null,
     subscribers: Number(document.getElementById('stat-subs').value) || 0,
     prevSubscribers: prevSubsVal ? Number(prevSubsVal) : null,
-    watchHours: Number(document.getElementById('stat-watch').value) || 0,
+    watchHours: channelWatch?.hours ?? null,
+    watchSource: 'analytics',
+    watchStatus,
+    startDate: document.getElementById('input-date-start').value,
+    endDate: document.getElementById('input-date-end').value,
     prevWatchHours: prevWatchVal ? Number(prevWatchVal) : null,
     isFirstReport: !prevViewsVal && !prevSubsVal && !prevWatchVal,
     bestVideoReason: document.getElementById('input-best-reason').value.trim(),
@@ -550,10 +603,8 @@ function calcTypeStats(videos) {
   const comments = videos.reduce((s,v) => s + (Number(v.comments)||0), 0);
   const avgViews = videos.length ? Math.round(views / videos.length) : 0;
   const avgDur = videos.length ? averageDuration(videos) : '0:00';
-  const totalDurSec = videos.reduce((s,v) => s + (v.durationSeconds||0), 0);
-  const avgDurSec = videos.length ? totalDurSec / videos.length : 0;
-  const watchHours = Math.round((views * avgDurSec) / 3600);
-  return { views, likes, comments, avgViews, avgDuration: avgDur, watchHours };
+  const watchSummary = summarizeWatchTime(videos);
+  return { views, likes, comments, avgViews, avgDuration: avgDur, watchHours: watchSummary.hours, watchSummary };
 }
 
 // ═══════════════════════════════════
